@@ -200,7 +200,7 @@ def handle(msg):
                 return f"НЕТ ({e})"
         bg = t.get("bgFile")
         ok = bg and os.path.exists(os.path.join(render.TPL_DIR, bg))
-        lines = [f"ffmpeg: {ver('ffmpeg')}", f"ffprobe: {ver('ffprobe')}",
+        lines = [f"ffmpeg: {ver(render.FFMPEG)}", f"ffprobe: {render.FFPROBE or 'не нужен (встроенный режим)'}",
                  f"фон: {bg} ({'файл есть' if ok else 'ФАЙЛА НЕТ'})", f"CPU: {os.cpu_count()}",
                  f"в очереди/в работе: {pending}"]
         return say(chat, "\n".join(lines))

@@ -1,5 +1,19 @@
 """Рендер вертикального видео по шаблону (тот же шаблон, что делает веб-версия reel-templater)."""
-import json, math, os, subprocess
+import json, math, os, re, shutil, subprocess
+
+
+def _find_ffmpeg():
+    """ffmpeg из системы, а если его нет (как на bothost) — встроенный из pip-пакета imageio-ffmpeg."""
+    if not os.environ.get("FORCE_BUNDLED"):
+        p = shutil.which("ffmpeg")
+        if p:
+            return p
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+FFMPEG = _find_ffmpeg()
+FFPROBE = None if os.environ.get("FORCE_BUNDLED") else shutil.which("ffprobe")
 
 W, H, FPS = 1080, 1920, 30
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,8 +63,27 @@ def run(cmd, **kw):
     return r.stdout
 
 
+def probe_ffmpeg(path):
+    """Запасной вариант без ffprobe: разбираем вывод ffmpeg -i."""
+    err = subprocess.run([FFMPEG, "-hide_banner", "-i", path], capture_output=True, text=True).stderr
+    d = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", err)
+    v = re.search(r"Video: .*?, (\d{2,5})x(\d{2,5})", err)
+    if not v:
+        raise RuntimeError("В файле нет видеодорожки")
+    if not d:
+        raise RuntimeError("Не удалось определить длительность")
+    w, h = int(v.group(1)), int(v.group(2))
+    rm = re.search(r"rotation of (-?[\d.]+) degrees", err) or re.search(r"rotate\s*:\s*(-?\d+)", err)
+    if rm and abs(int(float(rm.group(1)))) in (90, 270):
+        w, h = h, w
+    dur = int(d.group(1)) * 3600 + int(d.group(2)) * 60 + float(d.group(3))
+    return {"w": w, "h": h, "duration": dur, "audio": bool(re.search(r"Stream #.*Audio:", err))}
+
+
 def probe(path):
-    j = json.loads(run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path]))
+    if not FFPROBE:
+        return probe_ffmpeg(path)
+    j = json.loads(run([FFPROBE, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path]))
     v = next((s for s in j["streams"] if s["codec_type"] == "video"), None)
     if not v:
         raise RuntimeError("В файле нет видеодорожки")
@@ -69,7 +102,7 @@ def probe(path):
 
 
 def _lavfi_png(src, out):
-    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", src, "-frames:v", "1", out])
+    run([FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", src, "-frames:v", "1", out])
 
 
 def ensure_mask(w, h, r):
@@ -111,7 +144,7 @@ def render(tpl, src, out):
     bg = os.path.join(TPL_DIR, tpl["bgFile"])
     banner = os.path.join(TPL_DIR, tpl["bannerFile"]) if tpl.get("bannerFile") else None
 
-    args = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *loop_input(bg), "-i", src,
+    args = [FFMPEG, "-y", "-hide_banner", "-loglevel", "error", *loop_input(bg), "-i", src,
             "-loop", "1", "-framerate", str(FPS), "-i", mask]
     pad = rw = rh = 0
     if bd["on"]:

@@ -173,7 +173,7 @@ def render(tpl, src, out):
     args += ["-filter_complex", ";".join(f), "-map", "[v]"]
     if info["audio"]:
         args += ["-map", "1:a:0", "-c:a", "aac", "-b:a", "128k", "-ar", "44100"]
-    args += ["-t", f"{info['duration']:.3f}", "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast",
+    args += ["-t", f"{info['duration']:.3f}", "-r", str(FPS), "-c:v", "libx264", "-preset", os.environ.get("PRESET", "veryfast"), "-threads", os.environ.get("FF_THREADS", "0"),
              "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]
-    run(args)
+    run(args, timeout=1800)
     return info

@@ -31,6 +31,14 @@ def say(chat, text, **kw):
         traceback.print_exc()
 
 
+def stage(job, text):
+    if job.get("status_id"):
+        try:
+            call("editMessageText", chat_id=job["chat"], message_id=job["status_id"], text=text)
+        except Exception:
+            pass
+
+
 def download(file_id, dest):
     info = call("getFile", file_id=file_id)
     with S.get(f"{FILE_API}/{info['file_path']}", stream=True, timeout=120) as r:
@@ -48,13 +56,18 @@ def worker():
         try:
             src = os.path.join(tmp, "in" + job["ext"])
             out = os.path.join(tmp, "out.mp4")
+            stage(job, f"⬇️ {job['name']}: скачиваю")
             try:
                 download(job["file_id"], src)
             except RuntimeError as e:
                 raise RuntimeError("Файл слишком большой для бота (лимит Telegram 20 МБ) или не скачался: " + str(e))
             with tpl_lock:
                 tpl = render.load_template()
+            stage(job, f"🎞 {job['name']}: рендерю (может занять несколько минут)")
+            t0 = time.time()
             info = render.render(tpl, src, out)
+            print(f"render {job['name']}: {time.time() - t0:.1f}s", flush=True)
+            stage(job, f"📤 {job['name']}: отправляю")
             with open(out, "rb") as f:
                 S.post(f"{API}/sendVideo", data={
                     "chat_id": job["chat"], "supports_streaming": "true", "width": render.W, "height": render.H,
@@ -177,6 +190,20 @@ def handle(msg):
         for sec in ("meme", "banner", "border"):
             lines.append(f"{sec}: " + ", ".join(f"{k}={v}" for k, v in t[sec].items()))
         return say(chat, "\n".join(lines))
+    if cmd == "/diag":
+        import subprocess
+        t = render.load_template()
+        def ver(c):
+            try:
+                return subprocess.run([c, "-version"], capture_output=True, text=True).stdout.splitlines()[0]
+            except Exception as e:
+                return f"НЕТ ({e})"
+        bg = t.get("bgFile")
+        ok = bg and os.path.exists(os.path.join(render.TPL_DIR, bg))
+        lines = [f"ffmpeg: {ver('ffmpeg')}", f"ffprobe: {ver('ffprobe')}",
+                 f"фон: {bg} ({'файл есть' if ok else 'ФАЙЛА НЕТ'})", f"CPU: {os.cpu_count()}",
+                 f"в очереди/в работе: {pending}"]
+        return say(chat, "\n".join(lines))
     if cmd in ("/start", "/help"):
         return say(chat, HELP)
 
@@ -197,6 +224,8 @@ def main():
     for _ in range(WORKERS):
         threading.Thread(target=worker, daemon=True).start()
     me = call("getMe")
+    import shutil as _sh
+    print("ffmpeg:", _sh.which("ffmpeg"), "ffprobe:", _sh.which("ffprobe"), flush=True)
     print(f"Бот запущен: @{me['username']}, OWNER_ID={'не задан' if not OWNER else OWNER}")
     offset = 0
     while True:

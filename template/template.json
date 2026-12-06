@@ -1,5 +1,5 @@
 {
-  "bgFile": null,
+  "bgFile": "background.png",
   "meme": {"shape": "circle", "w": 800, "cx": 540, "cy": 960},
   "border": {"on": false}
 }

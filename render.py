@@ -9,7 +9,7 @@ os.makedirs(MASK_DIR, exist_ok=True)
 
 DEFAULTS = {
     "name": "Основной", "bgFile": None, "bannerFile": None,
-    "meme": {"shape": "circle", "w": 760, "h": 760, "heightAuto": True, "radius": 60, "cx": 540, "cy": 1000},
+    "meme": {"shape": "circle", "w": 800, "h": 800, "heightAuto": True, "radius": 60, "cx": 540, "cy": 960},
     "banner": {"w": 600, "cx": 540, "cy": 280, "rotate": 0, "onTop": True},
     "border": {"on": False, "color": "#4de1ff", "w": 6, "amp": 10, "glow": 14},
 }
